@@ -1,103 +1,98 @@
 """
-Funciones reutilizables para construir Discord Embeds estilizados.
+Sistema de logging para V1 Sistemas.
+Registra eventos en consola, archivo y canal de Discord.
 """
 
+import logging
+import sys
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 from datetime import datetime
+
 import discord
-from config.constants import (
-    COLOR_PRIMARIO, COLOR_EXITO, COLOR_ERROR,
-    COLOR_ADVERTENCIA, COLOR_INFO, COLOR_LOG
-)
+
+from config.constants import COLOR_ERROR, COLOR_LOG
+
+# ──────────────────────────────────────────────
+# Configuración del logger de Python
+# ──────────────────────────────────────────────
+RUTA_LOGS = Path(__file__).parent.parent / "logs"
+RUTA_LOGS.mkdir(parents=True, exist_ok=True)
+
+FORMATO = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+FORMATO_FECHA = "%Y-%m-%d %H:%M:%S"
 
 
-def _timestamp() -> datetime:
-    return datetime.utcnow()
+def configurar_logging(nivel: int = logging.INFO) -> None:
+    """Inicializa los handlers de logging al arrancar el bot."""
+    logger_raiz = logging.getLogger()
+    logger_raiz.setLevel(nivel)
 
+    # Evitar duplicar handlers si se llama más de una vez
+    if logger_raiz.handlers:
+        return
 
-def embed_exito(titulo: str, descripcion: str = "", color: int = COLOR_EXITO) -> discord.Embed:
-    """Embed verde para operaciones exitosas."""
-    e = discord.Embed(title=f"✅  {titulo}", description=descripcion, color=color, timestamp=_timestamp())
-    return e
+    formatter = logging.Formatter(FORMATO, datefmt=FORMATO_FECHA)
 
+    # Handler de consola
+    consola = logging.StreamHandler(sys.stdout)
+    consola.setFormatter(formatter)
+    logger_raiz.addHandler(consola)
 
-def embed_error(titulo: str, descripcion: str = "") -> discord.Embed:
-    """Embed rojo para errores."""
-    e = discord.Embed(title=f"❌  {titulo}", description=descripcion, color=COLOR_ERROR, timestamp=_timestamp())
-    return e
-
-
-def embed_advertencia(titulo: str, descripcion: str = "") -> discord.Embed:
-    """Embed amarillo para advertencias."""
-    e = discord.Embed(title=f"⚠️  {titulo}", description=descripcion, color=COLOR_ADVERTENCIA, timestamp=_timestamp())
-    return e
-
-
-def embed_info(titulo: str, descripcion: str = "", color: int = COLOR_PRIMARIO) -> discord.Embed:
-    """Embed azul para información general."""
-    e = discord.Embed(title=f"ℹ️  {titulo}", description=descripcion, color=color, timestamp=_timestamp())
-    return e
-
-
-def embed_log(
-    accion: str,
-    moderador: discord.Member | None,
-    objetivo: discord.Member | discord.User | None,
-    razon: str = "Sin razón especificada",
-    color: int = COLOR_LOG,
-    campos_extra: list[tuple[str, str, bool]] | None = None,
-) -> discord.Embed:
-    """
-    Embed estandarizado para registros de moderación.
-    campos_extra: lista de (nombre, valor, inline)
-    """
-    e = discord.Embed(title=f"📋  {accion}", color=color, timestamp=_timestamp())
-    if objetivo:
-        e.set_author(name=str(objetivo), icon_url=objetivo.display_avatar.url)
-        e.add_field(name="🎯 Objetivo", value=f"{objetivo.mention} (`{objetivo.id}`)", inline=True)
-    if moderador:
-        e.add_field(name="🛡️ Moderador", value=f"{moderador.mention} (`{moderador.id}`)", inline=True)
-    e.add_field(name="📝 Razón", value=razon, inline=False)
-    if campos_extra:
-        for nombre, valor, inline in campos_extra:
-            e.add_field(name=nombre, value=valor, inline=inline)
-    return e
-
-
-def embed_bienvenida(
-    miembro: discord.Member,
-    titulo: str,
-    descripcion: str,
-    color: int,
-    imagen: str | None,
-    thumbnail: str | None,
-    footer: str | None,
-    autor: str | None,
-) -> discord.Embed:
-    """Construye el embed de bienvenida con las variables sustituidas."""
-    variables = {
-        "{usuario}":  miembro.name,
-        "{servidor}": miembro.guild.name,
-        "{miembros}": str(miembro.guild.member_count),
-        "{mencion}":  miembro.mention,
-    }
-
-    def reemplazar(texto: str) -> str:
-        for var, val in variables.items():
-            texto = texto.replace(var, val)
-        return texto
-
-    e = discord.Embed(
-        title=reemplazar(titulo),
-        description=reemplazar(descripcion),
-        color=color,
-        timestamp=_timestamp(),
+    # Handler de archivo con rotación (5 MB × 5 archivos)
+    archivo = RotatingFileHandler(
+        RUTA_LOGS / "bot.log",
+        maxBytes=5 * 1024 * 1024,
+        backupCount=5,
+        encoding="utf-8",
     )
-    if imagen:
-        e.set_image(url=imagen)
-    if thumbnail:
-        e.set_thumbnail(url=thumbnail)
-    if footer:
-        e.set_footer(text=reemplazar(footer))
-    if autor:
-        e.set_author(name=reemplazar(autor), icon_url=miembro.display_avatar.url)
-    return e
+    archivo.setFormatter(formatter)
+    logger_raiz.addHandler(archivo)
+
+    # Silenciar loggers ruidosos de terceros
+    logging.getLogger("discord").setLevel(logging.WARNING)
+    logging.getLogger("discord.http").setLevel(logging.WARNING)
+    logging.getLogger("asyncio").setLevel(logging.WARNING)
+
+
+# ──────────────────────────────────────────────
+# Logger de Discord (envío a canal)
+# ──────────────────────────────────────────────
+
+async def enviar_log_discord(
+    bot: discord.Client,
+    guild_id: int,
+    canal_id: int | None,
+    embed: discord.Embed,
+) -> None:
+    """
+    Envía un embed de log al canal configurado del servidor.
+    Falla silenciosamente si el canal no existe o no hay permisos.
+    """
+    if not canal_id:
+        return
+    try:
+        canal = bot.get_channel(canal_id) or await bot.fetch_channel(canal_id)
+        if isinstance(canal, discord.TextChannel):
+            await canal.send(embed=embed)
+    except (discord.Forbidden, discord.NotFound, discord.HTTPException) as e:
+        logging.getLogger(__name__).warning(
+            f"[LOG-DISCORD] No se pudo enviar log al canal {canal_id}: {e}"
+        )
+
+
+async def log_accion(
+    bot: discord.Client,
+    guild: discord.Guild,
+    embed: discord.Embed,
+) -> None:
+    """
+    Obtiene el canal de logs del servidor y envía el embed.
+    Requiere que la DB esté disponible.
+    """
+    from database.manager import db
+    from config.constants import ARCHIVO_CONFIG
+
+    canal_id = await db.obtener(ARCHIVO_CONFIG, str(guild.id), {})
+    canal_id = canal_id.get("canal_logs") if isinstance(canal_id, dict) else None
+    await enviar_log_discord(bot, guild.id, canal_id, embed)

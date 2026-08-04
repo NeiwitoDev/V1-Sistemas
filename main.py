@@ -9,6 +9,10 @@ import os
 import sys
 from pathlib import Path
 
+# Garantizar que el directorio de main.py esté siempre en el path de Python,
+# independientemente del directorio de trabajo que use Render u otro host.
+sys.path.insert(0, str(Path(__file__).parent))
+
 import discord
 from discord.ext import commands
 from dotenv import load_dotenv

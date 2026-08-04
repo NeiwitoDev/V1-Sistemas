@@ -7,11 +7,24 @@ import asyncio
 import logging
 import os
 import sys
+import types
 from pathlib import Path
 
-# Garantizar que el directorio de main.py esté siempre en el path de Python,
-# independientemente del directorio de trabajo que use Render u otro host.
-sys.path.insert(0, str(Path(__file__).parent))
+# ──────────────────────────────────────────────
+# Compatibilidad con estructura plana de archivos
+# ──────────────────────────────────────────────
+# Si todos los .py están en la misma carpeta (sin subcarpetas utils/, cogs/, etc.)
+# este bloque crea paquetes virtuales en memoria para que los imports
+# "from utils.logger import X" encuentren "logger.py" en el directorio raíz.
+_BASE = Path(__file__).parent
+sys.path.insert(0, str(_BASE))
+
+for _pkg in ("utils", "cogs", "database", "config", "views"):
+    if _pkg not in sys.modules:
+        _mod = types.ModuleType(_pkg)
+        _mod.__path__ = [str(_BASE)]   # type: ignore[attr-defined]
+        _mod.__package__ = _pkg
+        sys.modules[_pkg] = _mod
 
 import discord
 from discord.ext import commands

@@ -1,0 +1,45 @@
+# ──────────────────────────────────────────────
+# V1 Sistemas — .gitignore
+# ──────────────────────────────────────────────
+
+# Variables de entorno (¡NUNCA subir tokens!)
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+*.whl
+
+# Entornos virtuales
+venv/
+.venv/
+env/
+ENV/
+
+# Datos del bot (generados en tiempo de ejecución)
+data/*.json
+logs/
+*.log
+
+# IDE / Editores
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/

@@ -1,0 +1,13 @@
+# ──────────────────────────────────────────────
+# V1 Sistemas — Dependencias de producción
+# Python 3.12+ · discord.py 2.x
+# ──────────────────────────────────────────────
+
+# Discord
+discord.py[voice]==2.3.2
+
+# Variables de entorno
+python-dotenv==1.0.1
+
+# Servidor keep-alive (UptimeRobot / Render)
+flask==3.1.0

@@ -6,6 +6,9 @@
 # Discord
 discord.py==2.3.2
 
+# Compatibilidad con Python 3.13+ (audioop fue eliminado en 3.13)
+audioop-lts==0.2.1
+
 # Variables de entorno
 python-dotenv==1.0.1
 
